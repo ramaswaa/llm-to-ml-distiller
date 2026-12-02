@@ -1,0 +1,16 @@
+LLM-to-ML Distiller
+Copyright 2026 LLM-to-ML Distiller contributors
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+This repository includes third-party material:
+
+data/banking77.csv
+  BANKING77 dataset, from https://github.com/PolyAI-LDN/task-specific-datasets
+  Licensed under Creative Commons Attribution 4.0 International (CC-BY-4.0).
+  Casanueva et al., "Efficient Intent Detection with Dual Sentence Encoders",
+  https://arxiv.org/abs/2003.04807
+  Used unmodified as sample data.
+
+The Dockerfile downloads BAAI/bge-small-en-v1.5 (ONNX build from
+Qdrant/bge-small-en-v1.5-onnx-Q, MIT license) into the container image.

@@ -1,0 +1,24 @@
+name: action-test
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  dry-run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: distill
+        uses: ./
+        with:
+          data: data/banking77.csv
+          gold-column: category
+          task: Classify a bank customer's message into one intent
+          dry-run: "true"
+      - name: Check the outcome
+        env:
+          STATUS: ${{ steps.distill.outputs.status }}
+        run: test "$STATUS" = "published"

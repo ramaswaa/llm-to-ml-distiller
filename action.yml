@@ -1,0 +1,149 @@
+name: LLM-to-ML Distiller
+description: Distill a Claude classifier into a cheap local model and open a pull request with the evaluation.
+branding:
+  icon: cpu
+  color: purple
+
+inputs:
+  anthropic-api-key:
+    description: Claude API key. Required unless dry-run is true. Pass it from a secret.
+    required: false
+  data:
+    description: Path to a CSV file in the repository.
+    required: true
+  task:
+    description: Plain-language description of the classification task.
+    required: true
+  text-column:
+    description: CSV column holding the text.
+    default: text
+  labels:
+    description: Comma-separated label names. Provide this or gold-column.
+    default: ""
+  gold-column:
+    description: Optional CSV column of trusted labels, used for the taxonomy and for reporting.
+    default: ""
+  max-usd:
+    description: Hard spending cap for this run, in USD.
+    default: "5"
+  model:
+    description: Claude model for the agents. Leave empty for the project default.
+    default: ""
+  labeler-model:
+    description: Optional separate Claude model for bulk labeling.
+    default: ""
+  initial-labels:
+    description: Training examples to label in the first round. Leave empty for the default.
+    default: ""
+  val-size:
+    description: Validation examples. Leave empty for the default.
+    default: ""
+  test-size:
+    description: Held-out test examples. Leave empty for the default.
+    default: ""
+  registry-dir:
+    description: Directory in the repository where promoted models are stored.
+    default: distiller-models
+  open-pull-request:
+    description: Open a pull request with the promoted model.
+    default: "true"
+  dry-run:
+    description: Rehearse offline using gold-column instead of Claude. Never opens a pull request.
+    default: "false"
+  github-token:
+    description: Token used to open the pull request.
+    default: ${{ github.token }}
+  resume:
+    description: Continue an interrupted run for the same data. Stores dataset and labels in this repository's Actions cache; set to false to avoid that.
+    default: "true"
+  drift-data:
+    description: Optional file of recent traffic. If set, training runs only when drift is detected.
+    default: ""
+  sign-model:
+    description: Sign the model with the workflow's identity. Requires the id-token write permission.
+    default: "false"
+
+outputs:
+  status:
+    description: published, no_drift, gate_failed, budget_exhausted, invalid_input, or failed.
+    value: ${{ steps.distill.outputs.status }}
+  version:
+    description: Model version, when one was produced.
+    value: ${{ steps.distill.outputs.version }}
+  pull-request-url:
+    description: URL of the opened pull request.
+    value: ${{ steps.pull-request.outputs.pull-request-url }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.13"
+    - uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/fastembed
+        key: distiller-fastembed-bge-small-en-v1.5
+    - name: Install Distiller
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        SIGN_MODEL: ${{ inputs.sign-model }}
+      run: |
+        extras="train"
+        if [ "$SIGN_MODEL" = "true" ]; then extras="train,sign"; fi
+        python -m venv "$RUNNER_TEMP/distiller-venv"
+        "$RUNNER_TEMP/distiller-venv/bin/pip" install --quiet \
+          --constraint "$ACTION_PATH/constraints.txt" "$ACTION_PATH[$extras]"
+    - name: Restore interrupted run
+      if: inputs.resume == 'true' && inputs.dry-run != 'true'
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ runner.temp }}/distiller-runs
+        key: distiller-run-${{ hashFiles(inputs.data) }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: distiller-run-${{ hashFiles(inputs.data) }}-
+    # Inputs travel through env, never ${{ }} inside scripts, to prevent shell injection.
+    - name: Distill
+      id: distill
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        FASTEMBED_CACHE_PATH: ${{ runner.temp }}/fastembed
+        INPUT_DATA: ${{ inputs.data }}
+        INPUT_TASK: ${{ inputs.task }}
+        INPUT_TEXT_COLUMN: ${{ inputs.text-column }}
+        INPUT_LABELS: ${{ inputs.labels }}
+        INPUT_GOLD_COLUMN: ${{ inputs.gold-column }}
+        INPUT_MAX_USD: ${{ inputs.max-usd }}
+        INPUT_MODEL: ${{ inputs.model }}
+        INPUT_LABELER_MODEL: ${{ inputs.labeler-model }}
+        INPUT_INITIAL_LABELS: ${{ inputs.initial-labels }}
+        INPUT_VAL_SIZE: ${{ inputs.val-size }}
+        INPUT_TEST_SIZE: ${{ inputs.test-size }}
+        INPUT_REGISTRY_DIR: ${{ inputs.registry-dir }}
+        INPUT_DRY_RUN: ${{ inputs.dry-run }}
+        INPUT_RESUME: ${{ inputs.resume }}
+        INPUT_DRIFT_DATA: ${{ inputs.drift-data }}
+      run: bash "$ACTION_PATH/action/run.sh"
+    - name: Save interrupted run
+      if: >-
+        always() && inputs.resume == 'true' && inputs.dry-run != 'true' &&
+        (steps.distill.outputs.status == 'failed' ||
+         steps.distill.outputs.status == 'budget_exhausted' ||
+         steps.distill.outputs.status == '')
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ runner.temp }}/distiller-runs
+        key: distiller-run-${{ hashFiles(inputs.data) }}-${{ github.run_id }}-${{ github.run_attempt }}
+    - name: Open pull request
+      id: pull-request
+      if: steps.distill.outputs.status == 'published' && inputs.dry-run != 'true' && inputs.open-pull-request == 'true'
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        GH_TOKEN: ${{ inputs.github-token }}
+        VERSION: ${{ steps.distill.outputs.version }}
+        REGISTRY_DIR: ${{ inputs.registry-dir }}
+        SIGN_MODEL: ${{ inputs.sign-model }}
+      run: bash "$ACTION_PATH/action/open_pr.sh"

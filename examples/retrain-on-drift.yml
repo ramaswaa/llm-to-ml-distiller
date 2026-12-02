@@ -1,0 +1,30 @@
+# Copy to .github/workflows/retrain-on-drift.yml in your repository.
+# Weekly: compare recent traffic with the current model and, only on drift, open a retraining PR.
+# A model is never promoted automatically; merging the pull request stays the human approval.
+#
+# data/current.csv should be a RANDOM sample of recent traffic. Do not use only abstained
+# requests: that sample is biased toward hard cases and would distort the new model.
+name: retrain-on-drift
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write
+
+jobs:
+  retrain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ramaswaa/llm-to-ml-distiller@v1 # replace with this project's repository; pin a commit SHA in production
+        with:
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          drift-data: data/recent-traffic.csv
+          data: data/current.csv
+          labels: billing,shipping,account
+          task: Route a customer support ticket to the right team
+          sign-model: "true"
