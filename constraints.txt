@@ -36,7 +36,7 @@ idna==3.20
 iniconfig==2.3.1
 jiter==0.19.0
 joblib==1.6.0
-jsonpatch==1.44
+jsonpatch==1.48
 jsonpointer==3.10
 langchain-core==1.7.6
 langchain-protocol==0.0.21
