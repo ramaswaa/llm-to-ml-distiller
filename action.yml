@@ -80,7 +80,7 @@ runs:
     - uses: actions/setup-python@v5
       with:
         python-version: "3.13"
-    - uses: actions/cache@v4
+    - uses: actions/cache@v6
       with:
         path: ${{ runner.temp }}/fastembed
         key: distiller-fastembed-bge-small-en-v1.5
@@ -97,7 +97,7 @@ runs:
           --constraint "$ACTION_PATH/constraints.txt" "$ACTION_PATH[$extras]"
     - name: Restore interrupted run
       if: inputs.resume == 'true' && inputs.dry-run != 'true'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: ${{ runner.temp }}/distiller-runs
         key: distiller-run-${{ hashFiles(inputs.data) }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -132,7 +132,7 @@ runs:
         (steps.distill.outputs.status == 'failed' ||
          steps.distill.outputs.status == 'budget_exhausted' ||
          steps.distill.outputs.status == '')
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: ${{ runner.temp }}/distiller-runs
         key: distiller-run-${{ hashFiles(inputs.data) }}-${{ github.run_id }}-${{ github.run_attempt }}
